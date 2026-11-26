@@ -901,12 +901,8 @@ def append_to_google_sheet(slug: str, data: dict[str, Any]) -> None:
         )
 
     try:
-        service_account_info = json.loads(GOOGLE_SERVICE_ACCOUNT_JSON)
-        credentials = Credentials.from_service_account_info(
-            service_account_info,
-            scopes=["https://www.googleapis.com/auth/spreadsheets"],
-        )
-        sheets_service = build("sheets", "v4", credentials=credentials, cache_discovery=False)
+        sheets_service = google_sheets_service()
+        ensure_google_data_sheets(sheets_service)
         config = SHEETS[slug]
         values = [[
             data[field["key"]].isoformat()
@@ -926,5 +922,51 @@ def append_to_google_sheet(slug: str, data: dict[str, Any]) -> None:
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail="Unable to save to Google Sheets. Check the spreadsheet ID, tab names, and service account access.",
+            detail=google_sheets_error_message(exc),
         ) from exc
+
+
+def ensure_google_data_sheets(sheets_service: Any) -> None:
+    spreadsheet = sheets_service.spreadsheets().get(
+        spreadsheetId=GOOGLE_SHEETS_ID,
+        fields="sheets.properties.title",
+    ).execute()
+    existing_titles = {
+        item["properties"]["title"]
+        for item in spreadsheet.get("sheets", [])
+    }
+    missing_configs = [
+        config for config in SHEETS.values()
+        if config["sheet"] not in existing_titles
+    ]
+    if missing_configs:
+        sheets_service.spreadsheets().batchUpdate(
+            spreadsheetId=GOOGLE_SHEETS_ID,
+            body={
+                "requests": [
+                    {"addSheet": {"properties": {"title": config["sheet"]}}}
+                    for config in missing_configs
+                ]
+            },
+        ).execute()
+
+    for config in SHEETS.values():
+        tab = config["sheet"]
+        expected_headers = [field["label"] for field in config["fields"]]
+        header_range = f"'{tab}'!A1:{chr(64 + len(expected_headers))}1"
+        header = sheets_service.spreadsheets().values().get(
+            spreadsheetId=GOOGLE_SHEETS_ID,
+            range=header_range,
+        ).execute().get("values", [])
+        if not header:
+            sheets_service.spreadsheets().values().update(
+                spreadsheetId=GOOGLE_SHEETS_ID,
+                range=header_range,
+                valueInputOption="RAW",
+                body={"values": [expected_headers]},
+            ).execute()
+        elif [str(value).strip() for value in header[0]] != expected_headers:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Google Sheets tab '{tab}' has a header row that does not match the {config['title']} form.",
+            )
