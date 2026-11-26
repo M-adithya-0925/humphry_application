@@ -33,7 +33,7 @@ When Google Sheets is configured, the app also creates a `Users` tab in that sam
 3. In Render, add `GOOGLE_SHEETS_ID` using the ID from the spreadsheet URL, and `GOOGLE_SERVICE_ACCOUNT_JSON` using the complete service account JSON key contents. Treat the key as a secret and do not commit it to the repository.
 4. Redeploy. A valid Sheets configuration becomes the submission destination; if Sheets is configured but unavailable, the form reports an error instead of silently writing to Render's temporary filesystem.
 
-For durable accounts and the app's submission report, also configure `MONGODB_URI` to point to a persistent MongoDB database. Google Sheets stores the workbook rows; MongoDB stores app accounts and report metadata.
+MongoDB is optional. Leave `MONGODB_URI` unset or blank to disable it; the app will not try to connect to localhost. If you want MongoDB-backed submission report metadata, set `MONGODB_URI` to a reachable persistent MongoDB connection string. Google Sheets stores the workbook rows, and when configured it also stores account records in its `Users` tab.
 
 ## Authentication
 
