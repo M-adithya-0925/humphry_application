@@ -33,6 +33,8 @@ When Google Sheets is configured, the app also creates a `Users` tab in that sam
 3. In Render, add `GOOGLE_SHEETS_ID` using the ID from the spreadsheet URL, and `GOOGLE_SERVICE_ACCOUNT_JSON` using the complete service account JSON key contents. Treat the key as a secret and do not commit it to the repository.
 4. Redeploy. A valid Sheets configuration becomes the submission destination; if Sheets is configured but unavailable, the form reports an error instead of silently writing to Render's temporary filesystem.
 
+For local development, copy `.env.example` to `.env`, then set both Google variables there. The app loads `.env` automatically. If the service-account JSON spans multiple lines, wrap the entire value in single quotes (`GOOGLE_SERVICE_ACCOUNT_JSON='...full JSON...'`); unquoted multiline JSON is not valid dotenv syntax. Never commit `.env`; `.gitignore` excludes it. If both Google variables are unset, local accounts use `users.json` and the workbook uses the local Excel file. When Sheets is enabled and its `Users` tab is empty, existing accounts from `users.json` are copied there. If signup says an email already exists, sign in with that account instead of creating it again.
+
 MongoDB is optional. Leave `MONGODB_URI` unset or blank to disable it; the app will not try to connect to localhost. If you want MongoDB-backed submission report metadata, set `MONGODB_URI` to a reachable persistent MongoDB connection string. Google Sheets stores the workbook rows, and when configured it also stores account records in its `Users` tab.
 
 ## Authentication

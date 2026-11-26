@@ -6,9 +6,11 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 from datetime import date
+from io import StringIO
 from pathlib import Path
 from typing import Any, Annotated, Literal
 from urllib.parse import parse_qs
@@ -16,8 +18,10 @@ from urllib.parse import parse_qs
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from dotenv import load_dotenv
 from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from openpyxl import load_workbook
 from openpyxl.styles import Border, Side
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
@@ -25,6 +29,51 @@ from pymongo import MongoClient
 
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def load_app_environment() -> None:
+    env_path = BASE_DIR / ".env"
+    if not env_path.exists():
+        return
+
+    lines = env_path.read_text(encoding="utf-8").splitlines()
+    dotenv_lines = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        match = re.match(r"^\s*GOOGLE_SERVICE_ACCOUNT_JSON\s*=\s*(.*)$", line)
+        if match and match.group(1).lstrip().startswith("{"):
+            json_lines = [match.group(1).strip()]
+            next_index = index + 1
+            while True:
+                try:
+                    service_account_info = json.loads("\n".join(json_lines))
+                    break
+                except json.JSONDecodeError as exc:
+                    if next_index >= len(lines):
+                        raise RuntimeError(
+                            "GOOGLE_SERVICE_ACCOUNT_JSON in .env must contain a complete JSON object."
+                        ) from exc
+                    json_lines.append(lines[next_index])
+                    next_index += 1
+
+            if not isinstance(service_account_info, dict):
+                raise RuntimeError("GOOGLE_SERVICE_ACCOUNT_JSON in .env must be a JSON object.")
+            if "GOOGLE_SERVICE_ACCOUNT_JSON" not in os.environ:
+                os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"] = json.dumps(
+                    service_account_info,
+                    separators=(",", ":"),
+                )
+            index = next_index
+            continue
+
+        dotenv_lines.append(line)
+        index += 1
+
+    load_dotenv(stream=StringIO("\n".join(dotenv_lines)))
+
+
+load_app_environment()
 WORKBOOK_PATH = BASE_DIR / "Humphry CDMO and CMO Project_Management 22 05 2026.xlsx"
 TEMPLATES_DIR = BASE_DIR / "templates"
 USERS_PATH = BASE_DIR / "users.json"
@@ -38,6 +87,10 @@ MONGODB_DB = os.getenv("MONGODB_DB", "humphry_pm")
 MONGODB_ENABLED = bool(MONGODB_URI)
 GOOGLE_SHEETS_ID = os.getenv("GOOGLE_SHEETS_ID", "").strip()
 GOOGLE_SERVICE_ACCOUNT_JSON = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
+if bool(GOOGLE_SHEETS_ID) != bool(GOOGLE_SERVICE_ACCOUNT_JSON):
+    raise RuntimeError(
+        "Set both GOOGLE_SHEETS_ID and GOOGLE_SERVICE_ACCOUNT_JSON, or leave both unset."
+    )
 GOOGLE_USERS_SHEET = "Users"
 USER_COLUMNS = ["email", "name", "password_hash", "role", "created_at"]
 
@@ -224,6 +277,22 @@ def save_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
 
 
+def google_sheets_error_message(exc: Exception) -> str:
+    if isinstance(exc, HttpError):
+        response_text = exc.content.decode("utf-8", errors="replace").lower()
+        if "sheets.googleapis.com" in response_text and (
+            "not been used" in response_text or "disabled" in response_text
+        ):
+            return "The Google Sheets API is disabled for the service account's Google Cloud project. Enable the Google Sheets API, wait a few minutes, then retry."
+        if exc.resp.status == 403:
+            return "Google denied access to the spreadsheet. Share it with the service account email as an Editor and verify the Sheets API is enabled."
+        if exc.resp.status == 404:
+            return "The configured Google spreadsheet was not found. Verify GOOGLE_SHEETS_ID and confirm the spreadsheet is shared with the service account."
+        if exc.resp.status == 400:
+            return "Google rejected the spreadsheet request. Verify the Users tab exists or can be created, and that its header row is valid."
+    return "Could not access Google Sheets. Verify the spreadsheet ID, service account JSON, sharing permissions, and Users tab header."
+
+
 def google_sheets_service():
     if not GOOGLE_SHEETS_ID or not GOOGLE_SERVICE_ACCOUNT_JSON:
         raise HTTPException(status_code=503, detail="Google Sheets credentials are not configured.")
@@ -234,8 +303,16 @@ def google_sheets_service():
             scopes=["https://www.googleapis.com/auth/spreadsheets"],
         )
         return build("sheets", "v4", credentials=credentials, cache_discovery=False)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="GOOGLE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.",
+        ) from exc
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="Unable to initialize Google Sheets access.") from exc
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to initialize Google Sheets access. Check that the service-account JSON includes a valid client_email and private_key.",
+        ) from exc
 
 
 def ensure_users_sheet(sheets_service: Any) -> None:
@@ -303,21 +380,29 @@ def write_google_users(sheets_service: Any, users: dict[str, Any]) -> None:
 
 def load_users() -> dict[str, Any]:
     if GOOGLE_SHEETS_ID:
-        sheets_service = google_sheets_service()
-        users = read_google_users(sheets_service)
-        if users:
-            return users
-        if MONGODB_ENABLED and USERS_COLLECTION is not None:
-            legacy_users = {
-                doc["email"]: doc
-                for doc in USERS_COLLECTION.find({}, {"_id": 0})
-            }
-        else:
-            legacy_users = load_json(USERS_PATH, {})
-        if legacy_users:
-            write_google_users(sheets_service, legacy_users)
-            return legacy_users
-        return {}
+        try:
+            sheets_service = google_sheets_service()
+            users = read_google_users(sheets_service)
+            if users:
+                return users
+            if MONGODB_ENABLED and USERS_COLLECTION is not None:
+                legacy_users = {
+                    doc["email"]: doc
+                    for doc in USERS_COLLECTION.find({}, {"_id": 0})
+                }
+            else:
+                legacy_users = load_json(USERS_PATH, {})
+            if legacy_users:
+                write_google_users(sheets_service, legacy_users)
+                return legacy_users
+            return {}
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=google_sheets_error_message(exc),
+            ) from exc
     if MONGODB_ENABLED and USERS_COLLECTION is not None:
         users = {}
         for doc in USERS_COLLECTION.find({}, {"_id": 0}):
@@ -328,7 +413,15 @@ def load_users() -> dict[str, Any]:
 
 def persist_users(users: dict[str, Any]) -> None:
     if GOOGLE_SHEETS_ID:
-        write_google_users(google_sheets_service(), users)
+        try:
+            write_google_users(google_sheets_service(), users)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=google_sheets_error_message(exc),
+            ) from exc
         return
     if MONGODB_ENABLED and USERS_COLLECTION is not None:
         for email, user in users.items():
@@ -572,7 +665,21 @@ async def signup(request: Request) -> HTMLResponse:
     if password_message:
         errors["password"] = password_message
 
-    users = load_users()
+    try:
+        users = load_users()
+    except HTTPException as exc:
+        return templates.TemplateResponse(
+            request,
+            "auth.html",
+            {
+                "mode": "signup",
+                "title": "Create Account",
+                "values": {"name": name, "email": email},
+                "errors": {"general": exc.detail},
+                "current_user": None,
+            },
+            status_code=exc.status_code,
+        )
     if email in users:
         errors["email"] = "This email already has an account."
     if errors:
@@ -595,7 +702,21 @@ async def signup(request: Request) -> HTMLResponse:
         "role": "admin" if not users else "user",
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
-    persist_users(users)
+    try:
+        persist_users(users)
+    except HTTPException as exc:
+        return templates.TemplateResponse(
+            request,
+            "auth.html",
+            {
+                "mode": "signup",
+                "title": "Create Account",
+                "values": {"name": name, "email": email},
+                "errors": {"general": exc.detail},
+                "current_user": None,
+            },
+            status_code=exc.status_code,
+        )
     return create_login_response(email, "/")
 
 

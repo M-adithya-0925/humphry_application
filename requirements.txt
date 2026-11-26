@@ -1,5 +1,6 @@
 fastapi
 jinja2
+python-dotenv>=1.0.0
 openpyxl
 pymongo>=4.5.0
 google-api-python-client>=2.160.0
