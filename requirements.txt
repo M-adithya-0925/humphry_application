@@ -1,0 +1,7 @@
+fastapi
+jinja2
+openpyxl
+pymongo>=4.5.0
+google-api-python-client>=2.160.0
+google-auth>=2.38.0
+uvicorn[standard]

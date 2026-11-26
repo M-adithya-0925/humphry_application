@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% set sheets = {} %}
+
+{% block content %}
+  <div class="auth-panel mx-auto">
+    <div class="mb-5 text-center">
+      <div class="logo-marker mx-auto mb-3"><i class="bi bi-people-fill fs-3"></i></div>
+      <p class="text-uppercase text-primary fw-semibold small mb-2">Humphry Project Management</p>
+      <h2 class="display-5 fw-bold mb-2">{{ title }}</h2>
+      <p class="text-muted mb-0">
+        {% if mode == "signup" %}
+          Create an account and start submitting project data.
+        {% else %}
+          Sign in to access the project management forms.
+        {% endif %}
+      </p>
+    </div>
+
+    {% if errors.get("general") %}
+      <div class="alert alert-danger shadow-sm">{{ errors.get("general") }}</div>
+    {% endif %}
+
+    <form method="post" class="card field-card shadow-sm">
+      <div class="card-body">
+        {% if mode == "signup" %}
+          <div class="mb-4">
+            <label class="form-label fw-semibold" for="name">Name</label>
+            <input class="form-control form-control-lg {% if errors.get('name') %}is-invalid{% endif %}" id="name" name="name" value="{{ values.get('name', '') }}" required>
+            {% if errors.get("name") %}
+              <div class="invalid-feedback">{{ errors.get("name") }}</div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold" for="email">Email</label>
+          <input class="form-control form-control-lg {% if errors.get('email') %}is-invalid{% endif %}" id="email" name="email" type="email" value="{{ values.get('email', '') }}" required>
+          {% if errors.get("email") %}
+            <div class="invalid-feedback">{{ errors.get("email") }}</div>
+          {% endif %}
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold" for="password">Password</label>
+          <input class="form-control form-control-lg {% if errors.get('password') %}is-invalid{% endif %}" id="password" name="password" type="password" required>
+          {% if mode == "signup" %}
+            <div class="form-text">Use at least 10 characters with letters, numbers, and symbols.</div>
+          {% endif %}
+          {% if errors.get("password") %}
+            <div class="invalid-feedback">{{ errors.get("password") }}</div>
+          {% endif %}
+        </div>
+
+        {% if mode == "login" %}
+          <input type="hidden" name="next" value="{{ values.get('next', '/') }}">
+        {% endif %}
+      </div>
+      <div class="card-footer bg-surface-soft d-grid gap-3">
+        <button class="btn btn-primary btn-lg" type="submit">
+          {% if mode == "signup" %}Create Account{% else %}Sign In{% endif %}
+        </button>
+        {% if mode == "signup" %}
+          <a class="btn btn-outline-secondary" href="/login">Already have an account</a>
+        {% else %}
+          <a class="btn btn-outline-secondary" href="/signup">Create an account</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+{% endblock %}

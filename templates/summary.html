@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
+    <div>
+      <p class="text-uppercase text-primary fw-semibold small mb-2">Personal Summary</p>
+      <h2 class="display-5 fw-bold mb-0">My Filled Forms</h2>
+    </div>
+    <a class="btn btn-primary btn-lg" href="/">Fill another form</a>
+  </div>
+
+  {% if not submissions %}
+    <div class="card field-card shadow-sm">
+      <div class="card-body">
+        <h3 class="h5">No submissions yet</h3>
+        <p class="text-muted mb-0">Your entries will appear here after submitting a form.</p>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="row g-4">
+    {% for submission in submissions %}
+      <div class="col-12">
+        <div class="card field-card shadow-sm">
+          <div class="card-body">
+            <div class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
+              <div>
+                <h3 class="h5 mb-1">{{ submission.sheet_title }}</h3>
+                <p class="text-muted small mb-0">Submitted {{ submission.submitted_at }}</p>
+              </div>
+              <div class="text-end">
+                <span class="badge badge-soft text-primary">ID: {{ submission.id }}</span>
+              </div>
+            </div>
+            <div class="row g-3">
+              {% for key, value in submission.data.items() %}
+                {% if loop.index <= 6 %}
+                  <div class="col-sm-6 col-lg-4">
+                    <div class="bg-surface-soft rounded-3 p-3 h-100">
+                      <div class="text-muted small mb-2">{{ key.replace("_", " ") | title }}</div>
+                      <div class="fw-semibold">{{ value }}</div>
+                    </div>
+                  </div>
+                {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}

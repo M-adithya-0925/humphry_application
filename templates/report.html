@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="mb-4">
+    <p class="text-uppercase text-primary fw-semibold small mb-2">Admin</p>
+    <h2 class="display-5 fw-bold mb-2">Submission Report</h2>
+    <p class="text-muted mb-0">Filter and review all form entries submitted through the portal.</p>
+  </div>
+
+  <form class="card field-card mb-4 shadow-sm" method="get">
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold" for="sheet">Sheet</label>
+          <select class="form-select form-select-lg" id="sheet" name="sheet">
+            <option value="">All sheets</option>
+            {% for nav_slug, nav_config in sheets.items() %}
+              <option value="{{ nav_slug }}" {% if filters.sheet == nav_slug %}selected{% endif %}>{{ nav_config.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold" for="user_email">User email</label>
+          <input class="form-control form-control-lg" id="user_email" name="user_email" value="{{ filters.user_email }}" placeholder="name@example.com">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold" for="q">Search</label>
+          <input class="form-control form-control-lg" id="q" name="q" value="{{ filters.q }}" placeholder="Company, project, value">
+        </div>
+      </div>
+    </div>
+    <div class="card-footer bg-surface-soft d-flex flex-column flex-sm-row justify-content-end gap-2">
+      <a class="btn btn-outline-secondary" href="/admin/report">Clear</a>
+      <button class="btn btn-primary" type="submit">Apply Filters</button>
+    </div>
+  </form>
+
+  <div class="card field-card shadow-sm">
+    <div class="card-body border-bottom d-flex flex-column flex-md-row justify-content-between align-items-start gap-3">
+      <div>
+        <h3 class="h5 mb-1">{{ rows | length }} entries</h3>
+        <p class="text-muted mb-0">Review submissions from all users and sheets.</p>
+      </div>
+      <div class="badge badge-soft text-primary py-2 px-3 rounded-pill">Filtered results</div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="text-muted">
+          <tr>
+            <th>Submitted</th>
+            <th>User</th>
+            <th>Sheet</th>
+            <th>Key values</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="text-nowrap">{{ row.submitted_at }}</td>
+              <td>
+                <div class="fw-semibold">{{ row.user_name }}</div>
+                <div class="text-muted small">{{ row.user_email }}</div>
+              </td>
+              <td><span class="badge badge-soft text-primary">{{ row.sheet_title }}</span></td>
+              <td>
+                <div class="d-flex flex-wrap gap-2">
+                  {% for key, value in row.data.items() %}
+                    {% if loop.index <= 5 %}
+                      <span class="badge bg-surface-soft text-dark table-fixed-cell rounded-3">{{ key.replace("_", " ") | title }}: {{ value }}</span>
+                    {% endif %}
+                  {% endfor %}
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="4" class="text-center text-muted py-5">No entries match the current filters.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
+    <div>
+      <p class="text-uppercase text-primary fw-semibold small mb-2">Sheet: {{ config.sheet }}</p>
+      <h2 class="display-5 fw-bold mb-1">{{ config.title }}</h2>
+      <p class="text-muted mb-0">Complete the form below and save the entry directly to the workbook.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="/">Back to dashboard</a>
+  </div>
+
+  {% if success %}
+    <div class="alert alert-success shadow-sm">{{ success }}</div>
+  {% endif %}
+
+  {% if errors %}
+    <div class="alert alert-danger shadow-sm">Please fix the highlighted fields before submitting.</div>
+  {% endif %}
+
+  <form method="post" class="card field-card">
+    <div class="card-body">
+      <div class="row g-4">
+        {% for field in config.fields %}
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold" for="{{ field.key }}">{{ field.label }}</label>
+            <input
+              class="form-control form-control-lg {% if errors.get(field.key) %}is-invalid{% endif %}"
+              id="{{ field.key }}"
+              name="{{ field.key }}"
+              type="{% if field.type == 'integer' or field.type == 'number' %}number{% elif field.type == 'date' %}date{% else %}text{% endif %}"
+              value="{{ values.get(field.key, '') }}"
+              {% if field.type == 'number' %}step="0.01"{% endif %}
+              {% if field.type == 'integer' %}step="1"{% endif %}
+              {% if field.get('min') is not none %}min="{{ field.get('min') }}"{% endif %}
+              autocomplete="off"
+              required>
+            {% if errors.get(field.key) %}
+              <div class="invalid-feedback">{{ errors.get(field.key) }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card-footer bg-surface-soft d-flex flex-column flex-sm-row justify-content-between gap-3 align-items-center">
+      <div class="text-muted small">All fields are required for validation.</div>
+      <button class="btn btn-primary btn-lg" type="submit">Validate & Save Entry</button>
+    </div>
+  </form>
+{% endblock %}
